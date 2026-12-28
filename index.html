@@ -517,14 +517,14 @@
     const PROMPTS = [
       "Sneaky", "Smug", "Exhausted", "Startled", "Petty",
       "Relieved", "Plotting", "Over it", "Suspicious", "Giddy",
-      "Skeptical", "Guilty", " smugly innocent", "Baffled", "Dramatic",
+      "Skeptical", "Guilty", "Smugly innocent", "Baffled", "Dramatic",
       "Sleepy", "Defiant", "Hopeful", "Awkward", "Cocky",
       "Panicked", "Unbothered", "Jealous", "Scheming", "Delighted",
       "Grumpy", "Starstruck", "Nostalgic", "Pleading", "Judgmental",
-      "Feral", "Shy", "Confused", " smug grin", "Sarcastic",
+      "Feral", "Shy", "Confused", "Smug grin", "Sarcastic",
       "Cranky", "Eager", "Mortified", "Chill", "Vengeful",
       "Daydreaming", "Furious", "Amused", "Paranoid", "Proud"
-    ].map(s => s.trim());
+    ];
 
     const SILHOUETTES = [
       { id: "oval",   name: "Oval",   d: "M50 12 C78 12 88 32 88 52 C88 76 72 90 50 90 C28 90 12 76 12 52 C12 32 22 12 50 12 Z" },
@@ -602,6 +602,8 @@
       playerName: localStorage.getItem("mugshots_name") || "",
       pendingCode: inviteCodeFromUrl,
       room: null,
+      lastRound: null,
+      lastPrompt: null,
       selectedSilhouette: "oval",
       color: "#18181b",
       width: 7,
@@ -702,7 +704,7 @@
       ctx.stroke();
     }
 
-    function drawStrokesOnCanvas(canvas, strokes, speedMult = 1, gen = state.replayGen) {
+    function drawStrokesOnCanvas(canvas, strokes, speedMult = 1, gen = state.replayGen, startDelayMs = 0) {
       const ctx = canvas.getContext("2d");
       const w = canvas.width;
       const h = canvas.height;
@@ -711,11 +713,12 @@
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
 
-      if (!strokes || strokes.length === 0) return;
+      const strokeList = Array.isArray(strokes) ? strokes : Object.values(strokes || {});
+      if (strokeList.length === 0) return;
 
       if (speedMult === 0) {
-        for (const s of strokes) {
-          if (!s.points || s.points.length < 2) continue;
+        for (const s of strokeList) {
+          if (!s || !s.points || s.points.length < 2) continue;
           ctx.strokeStyle = s.color;
           ctx.lineWidth = s.width * (w / 400);
           traceBezierStroke(ctx, s.points, w, h);
@@ -733,14 +736,14 @@
         ctx.lineJoin = "round";
 
         for (let i = 0; i < sIdx; i++) {
-          const prev = strokes[i];
-          if (!prev.points || prev.points.length < 2) continue;
+          const prev = strokeList[i];
+          if (!prev || !prev.points || prev.points.length < 2) continue;
           ctx.strokeStyle = prev.color;
           ctx.lineWidth = prev.width * (w / 400);
           traceBezierStroke(ctx, prev.points, w, h);
         }
 
-        const cur = strokes[sIdx];
+        const cur = strokeList[sIdx];
         if (!cur) return;
         ctx.strokeStyle = cur.color;
         ctx.lineWidth = cur.width * (w / 400);
@@ -750,15 +753,20 @@
           traceBezierStroke(ctx, cur.points, w, h, clamped);
           if (clamped < cur.points.length - 1) {
             pIdx += 1;
-            state.replayTimers.push(setTimeout(step, 16 / speedMult));
+            state.replayTimers.push(setTimeout(step, 18 / speedMult));
             return;
           }
         }
         sIdx++;
         pIdx = 1;
-        state.replayTimers.push(setTimeout(step, 60 / speedMult));
+        state.replayTimers.push(setTimeout(step, 70 / speedMult));
       }
-      step();
+
+      if (startDelayMs > 0) {
+        state.replayTimers.push(setTimeout(step, startDelayMs));
+      } else {
+        step();
+      }
     }
 
     function makeBotStrokes(styleSeed) {
@@ -821,6 +829,8 @@
       };
       state.roomCode = code;
       state.isHost = true;
+      state.lastRound = 1;
+      state.lastPrompt = prompt;
       state.room = room;
       await fb.set(roomRef(code), room);
       const pRef = fb.ref(fb.db, `${DB_ROOT}/${code}/players/${playerId}/connected`);
@@ -837,8 +847,14 @@
         toast(`Room ${clean} not found`);
         return;
       }
+      const existing = snap.val();
       state.roomCode = clean;
       state.isHost = false;
+      state.lastRound = existing.round || 1;
+      state.lastPrompt = existing.prompt || "";
+      state.strokes = [];
+      state.activeStroke = null;
+      state.myVote = null;
       await fb.update(fb.ref(fb.db, `${DB_ROOT}/${clean}/players/${playerId}`), {
         name: cleanName,
         isHost: false,
@@ -864,6 +880,15 @@
           resetToHome();
           return;
         }
+        const roundChanged = state.lastRound !== null && (room.round || 1) !== state.lastRound;
+        const promptChanged = state.lastPrompt !== null && room.prompt !== state.lastPrompt;
+        if (roundChanged || promptChanged) {
+          state.strokes = [];
+          state.activeStroke = null;
+          state.myVote = null;
+        }
+        state.lastRound = room.round || 1;
+        state.lastPrompt = room.prompt || "";
         state.room = room;
         state.isHost = Boolean(room.players && room.players[playerId]?.isHost);
         if (state.isHost) {
@@ -879,10 +904,13 @@
       if (state.unsub) { state.unsub(); state.unsub = null; }
       clearReplayTimers();
       state.room = null;
+      state.lastRound = null;
+      state.lastPrompt = null;
       state.roomCode = "";
       state.pendingCode = "";
       state.isHost = false;
       state.strokes = [];
+      state.activeStroke = null;
       state.myVote = null;
       state.mode = firebaseEnabled ? "lobby" : "solo";
       playersModal.classList.remove("open");
@@ -894,8 +922,11 @@
       state.isHost = true;
       state.roomCode = "SOLO";
       state.strokes = [];
+      state.activeStroke = null;
       state.myVote = null;
       const { prompt, usedPrompts } = pickNextPrompt([], "");
+      state.lastRound = 1;
+      state.lastPrompt = prompt;
       state.room = {
         code: "SOLO",
         phase: "draw",
@@ -920,7 +951,9 @@
       if (!state.isHost || !state.room) return;
       const { prompt, usedPrompts } = pickNextPrompt(state.room.usedPrompts, state.room.prompt);
       state.strokes = [];
+      state.activeStroke = null;
       state.myVote = null;
+      state.lastPrompt = prompt;
       if (state.mode === "solo") {
         state.room.prompt = prompt;
         state.room.usedPrompts = usedPrompts;
@@ -1022,10 +1055,14 @@
 
     async function nextRound() {
       const { prompt: nextPrompt, usedPrompts } = pickNextPrompt(state.room?.usedPrompts, state.room?.prompt);
+      const nextRoundNum = (state.room?.round || 1) + 1;
       state.strokes = [];
+      state.activeStroke = null;
       state.myVote = null;
+      state.lastRound = nextRoundNum;
+      state.lastPrompt = nextPrompt;
       if (state.mode === "solo") {
-        state.room.round += 1;
+        state.room.round = nextRoundNum;
         state.room.prompt = nextPrompt;
         state.room.usedPrompts = usedPrompts;
         state.room.phase = "draw";
@@ -1036,7 +1073,7 @@
       }
       const updates = {
         phase: "draw",
-        round: (state.room.round || 1) + 1,
+        round: nextRoundNum,
         prompt: nextPrompt,
         usedPrompts,
         submissions: {},
@@ -1266,15 +1303,18 @@
 
         html += `
           <div class="card screen-fill">
-            <h3 style="font-size:1rem;">Lineup Reveal</h3>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <h3 style="font-size:1rem;">Lineup Reveal</h3>
+              <button class="icon-btn" id="replayBtn">Replay All</button>
+            </div>
             <div class="lineup-grid">
-              ${subs.map(([pid]) => {
+              ${subs.map(([pid], idx) => {
                 const votes = tally[pid] || 0;
                 const isWinner = maxVotes > 0 && votes === maxVotes;
                 const pName = room.players?.[pid]?.name || "Player";
                 return `
                   <div class="mug-card ${isWinner ? "winner" : ""}">
-                    <canvas class="mug-canvas" data-reveal="${pid}" data-winner="${isWinner ? "1" : "0"}" width="320" height="320"></canvas>
+                    <canvas class="mug-canvas" data-reveal="${pid}" data-winner="${isWinner ? "1" : "0"}" data-idx="${idx}" width="320" height="320"></canvas>
                     <div style="font-weight:800;font-size:0.86rem;">${escapeHtml(pName)} ${isWinner ? "★" : ""}</div>
                     <div style="font-size:0.75rem;color:var(--muted);">${votes} vote${votes === 1 ? "" : "s"}</div>
                   </div>
@@ -1425,12 +1465,20 @@
       }
 
       if (room.phase === "reveal") {
-        const gen = state.replayGen;
-        document.querySelectorAll("canvas[data-reveal]").forEach(c => {
-          const sub = room.submissions?.[c.dataset.reveal];
-          const isWinner = c.dataset.winner === "1";
-          drawStrokesOnCanvas(c, sub?.strokes || [], isWinner ? 2 : 0, gen);
-        });
+        const runRevealReplay = () => {
+          clearReplayTimers();
+          const gen = state.replayGen;
+          document.querySelectorAll("canvas[data-reveal]").forEach(c => {
+            const sub = room.submissions?.[c.dataset.reveal];
+            const isWinner = c.dataset.winner === "1";
+            const idx = Number(c.dataset.idx || 0);
+            const speed = isWinner ? 1.8 : 1.25;
+            drawStrokesOnCanvas(c, sub?.strokes || [], speed, gen, idx * 140);
+          });
+        };
+        runRevealReplay();
+        const replayBtn = document.getElementById("replayBtn");
+        if (replayBtn) replayBtn.onclick = runRevealReplay;
       }
     }
 
