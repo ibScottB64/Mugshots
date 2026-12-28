@@ -15,7 +15,7 @@
       --accent-2: #38bdf8;
       --danger: #ef4444;
       --ok: #22c55e;
-      --border: rgba(255,255,255,0.1);
+      --border: rgba(255,255,255,0.12);
       --radius: 14px;
     }
 
@@ -75,6 +75,7 @@
       font-size: 0.8rem;
       cursor: pointer;
     }
+    .icon-btn:hover { background: #2f3342; }
 
     .menu-popover {
       display: none;
@@ -161,6 +162,14 @@
       font-size: 0.96rem;
       cursor: pointer;
       flex: 0 0 auto;
+      transition: filter 0.15s ease, opacity 0.15s ease;
+    }
+    button.primary:hover:not(:disabled) { filter: brightness(1.08); }
+    button.primary:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      background: #475569;
+      color: #cbd5e1;
     }
     button.secondary {
       width: 100%;
@@ -173,6 +182,7 @@
       font-size: 0.86rem;
       cursor: pointer;
     }
+    button.secondary:hover { background: #2f3342; }
     button.small-danger {
       padding: 4px 8px;
       border-radius: 7px;
@@ -250,7 +260,6 @@
       margin: 3px 0 6px;
     }
 
-    /* Draw layout keeps square 1:1 canvas sized strictly to fit on one screen */
     .sil-grid {
       flex: 0 0 auto;
       display: grid;
@@ -271,7 +280,7 @@
     }
     .sil-btn.active {
       border-color: var(--accent);
-      background: rgba(245,158,11,0.16);
+      background: rgba(245,158,11,0.18);
     }
 
     .canvas-stage {
@@ -319,31 +328,65 @@
     }
     .swatch.active { border-color: #fff; transform: scale(1.1); }
 
-    /* Compact square grid for Vote and Reveal so multiple faces fit on one screen */
+    /* Compact square grid for Vote and Reveal with full-tile click/hover affordance */
     .lineup-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
-      gap: 8px;
+      gap: 9px;
       overflow-y: auto;
       min-height: 0;
+      padding: 2px;
     }
     .mug-card {
       background: var(--surface-2);
-      border: 1px solid var(--border);
+      border: 2px solid var(--border);
       border-radius: 12px;
       padding: 7px;
       text-align: center;
       display: flex;
       flex-direction: column;
-      gap: 5px;
+      gap: 6px;
+      transition: border-color 0.15s ease, transform 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
     }
-    .mug-card.winner { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+    .mug-card.votable {
+      cursor: pointer;
+      user-select: none;
+    }
+    .mug-card.votable:hover {
+      border-color: var(--accent-2);
+      background: #2b3142;
+      transform: translateY(-2px);
+      box-shadow: 0 6px 16px rgba(56, 189, 248, 0.22);
+    }
+    .mug-card.winner {
+      border-color: var(--accent);
+      background: rgba(245, 158, 11, 0.16);
+      box-shadow: 0 0 0 1px var(--accent), 0 6px 18px rgba(245, 158, 11, 0.28);
+    }
+    .vote-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 5px 8px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.08);
+      color: #e2e8f0;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .mug-card.votable:hover .vote-label {
+      background: rgba(56, 189, 248, 0.24);
+      color: #e0f2fe;
+    }
+    .mug-card.winner .vote-label {
+      background: var(--accent);
+      color: #14110b;
+    }
     .mug-canvas {
       width: 100%;
       aspect-ratio: 1 / 1;
       background: #faf8f5;
       border-radius: 8px;
       display: block;
+      pointer-events: none;
     }
 
     .player-list { display: flex; flex-direction: column; gap: 6px; }
@@ -599,17 +642,51 @@
       return Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
     }
 
+    // Distance filter + two-pass Laplacian smoothing before saving vector points
     function smoothPoints(pts) {
       if (pts.length < 3) return pts;
-      const out = [pts[0]];
+      const filtered = [pts[0]];
+      const minDistSq = 0.00018;
       for (let i = 1; i < pts.length - 1; i++) {
-        out.push({
-          x: (pts[i].x + pts[i + 1].x) / 2,
-          y: (pts[i].y + pts[i + 1].y) / 2
-        });
+        const prev = filtered[filtered.length - 1];
+        const dx = pts[i].x - prev.x;
+        const dy = pts[i].y - prev.y;
+        if (dx * dx + dy * dy >= minDistSq) filtered.push(pts[i]);
       }
-      out.push(pts[pts.length - 1]);
-      return out;
+      filtered.push(pts[pts.length - 1]);
+      if (filtered.length < 3) return filtered;
+
+      let cur = filtered;
+      for (let pass = 0; pass < 2; pass++) {
+        const next = [cur[0]];
+        for (let i = 1; i < cur.length - 1; i++) {
+          next.push({
+            x: (cur[i - 1].x + cur[i].x * 2 + cur[i + 1].x) / 4,
+            y: (cur[i - 1].y + cur[i].y * 2 + cur[i + 1].y) / 4
+          });
+        }
+        next.push(cur[cur.length - 1]);
+        cur = next;
+      }
+      return cur;
+    }
+
+    // Traces a smooth quadratic Bézier path for a stroke (or prefix up to maxIdx)
+    function traceBezierStroke(ctx, pts, w, h, maxIdx = pts.length - 1) {
+      if (!pts || maxIdx < 1) return;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x * w, pts[0].y * h);
+      if (maxIdx === 1) {
+        ctx.lineTo(pts[1].x * w, pts[1].y * h);
+      } else {
+        for (let i = 1; i < maxIdx; i++) {
+          const midX = ((pts[i].x + pts[i + 1].x) / 2) * w;
+          const midY = ((pts[i].y + pts[i + 1].y) / 2) * h;
+          ctx.quadraticCurveTo(pts[i].x * w, pts[i].y * h, midX, midY);
+        }
+        ctx.lineTo(pts[maxIdx].x * w, pts[maxIdx].y * h);
+      }
+      ctx.stroke();
     }
 
     function drawStrokesOnCanvas(canvas, strokes, speedMult = 1, gen = state.replayGen) {
@@ -617,6 +694,7 @@
       const w = canvas.width;
       const h = canvas.height;
       ctx.clearRect(0, 0, w, h);
+      ctx.setLineDash([]);
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
 
@@ -627,36 +705,46 @@
           if (!s.points || s.points.length < 2) continue;
           ctx.strokeStyle = s.color;
           ctx.lineWidth = s.width * (w / 400);
-          ctx.beginPath();
-          ctx.moveTo(s.points[0].x * w, s.points[0].y * h);
-          for (let i = 1; i < s.points.length; i++) {
-            ctx.lineTo(s.points[i].x * w, s.points[i].y * h);
-          }
-          ctx.stroke();
+          traceBezierStroke(ctx, s.points, w, h);
         }
         return;
       }
 
+      // Continuous solid replay: redraw completed strokes + growing active Bézier prefix
       let sIdx = 0;
       let pIdx = 1;
       function step() {
         if (gen !== state.replayGen) return;
-        const s = strokes[sIdx];
-        if (!s) return;
-        ctx.strokeStyle = s.color;
-        ctx.lineWidth = s.width * (w / 400);
-        if (s.points && s.points.length >= 2 && pIdx < s.points.length) {
-          ctx.beginPath();
-          ctx.moveTo(s.points[pIdx - 1].x * w, s.points[pIdx - 1].y * h);
-          ctx.lineTo(s.points[pIdx].x * w, s.points[pIdx].y * h);
-          ctx.stroke();
-          pIdx += 2;
-          state.replayTimers.push(setTimeout(step, 16 / speedMult));
-        } else {
-          sIdx++;
-          pIdx = 1;
-          state.replayTimers.push(setTimeout(step, 45 / speedMult));
+        ctx.clearRect(0, 0, w, h);
+        ctx.setLineDash([]);
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+
+        for (let i = 0; i < sIdx; i++) {
+          const prev = strokes[i];
+          if (!prev.points || prev.points.length < 2) continue;
+          ctx.strokeStyle = prev.color;
+          ctx.lineWidth = prev.width * (w / 400);
+          traceBezierStroke(ctx, prev.points, w, h);
         }
+
+        const cur = strokes[sIdx];
+        if (!cur) return;
+        ctx.strokeStyle = cur.color;
+        ctx.lineWidth = cur.width * (w / 400);
+
+        if (cur.points && cur.points.length >= 2) {
+          const clamped = Math.min(pIdx, cur.points.length - 1);
+          traceBezierStroke(ctx, cur.points, w, h, clamped);
+          if (clamped < cur.points.length - 1) {
+            pIdx += 1;
+            state.replayTimers.push(setTimeout(step, 16 / speedMult));
+            return;
+          }
+        }
+        sIdx++;
+        pIdx = 1;
+        state.replayTimers.push(setTimeout(step, 60 / speedMult));
       }
       step();
     }
@@ -805,6 +893,13 @@
     }
 
     async function setPhase(phase) {
+      if (phase === "draw" && state.room) {
+        const count = Object.keys(state.room.players || {}).length;
+        if (count < 2) {
+          toast("Need at least 2 players to start");
+          return;
+        }
+      }
       if (state.mode === "solo") {
         state.room.phase = phase;
         render();
@@ -970,7 +1065,7 @@
             ${state.pendingCode ? `<div class="nudge-banner">Invited to room <strong>${escapeHtml(state.pendingCode)}</strong>—enter your name to jump straight in.</div>` : ""}
             <label style="font-size:0.8rem;color:var(--muted);">Your Name</label>
             <input id="nameInput" value="${escapeHtml(state.playerName)}" maxlength="18" placeholder="Display name" />
-            <button class="primary" id="createBtn" ${firebaseEnabled ? "" : "disabled style='opacity:0.5'"}>Create Room</button>
+            <button class="primary" id="createBtn" ${firebaseEnabled ? "" : "disabled"}>Create Room</button>
             <div class="row">
               <input id="codeInput" maxlength="4" value="${escapeHtml(state.pendingCode)}" placeholder="4-letter code" style="text-transform:uppercase" />
               <button class="secondary" id="joinBtn" ${firebaseEnabled ? "" : "disabled style='opacity:0.5'"}>Join Room</button>
@@ -996,6 +1091,7 @@
       const doneCount = activePlayers.filter(([, p]) => p.status === "done").length;
       const myStatus = room.players?.[playerId]?.status;
       const everyoneElseDone = room.phase === "draw" && activePlayers.length > 1 && doneCount === activePlayers.length - 1 && myStatus !== "done";
+      const canStart = players.length >= 2;
 
       playersBtn.style.display = room.phase === "lobby" ? "none" : "inline-block";
       playersBtn.textContent = room.phase === "draw" ? `Players ${doneCount}/${activePlayers.length}` : "Players";
@@ -1020,7 +1116,9 @@
             <h3>Lobby</h3>
             ${state.mode !== "solo" ? renderQrCard(room.code) : ""}
             ${renderPlayerList(players)}
-            ${state.isHost ? `<button class="primary" id="startRoundBtn">Start Round ${room.round || 1}</button>` : `<p>Waiting for host to start…</p>`}
+            ${state.isHost
+              ? `<button class="primary" id="startRoundBtn" ${canStart ? "" : "disabled"}>${canStart ? `Start Round ${room.round || 1}` : "Need 2+ Players to Start"}</button>`
+              : `<p>Waiting for host to start…</p>`}
           </div>
         `;
       } else if (room.phase === "draw") {
@@ -1076,10 +1174,10 @@
                 const pName = room.players?.[pid]?.name || "Player";
                 const picked = state.myVote === pid;
                 return `
-                  <div class="mug-card ${picked ? "winner" : ""}">
+                  <div class="mug-card votable ${picked ? "winner" : ""}" role="button" tabindex="0" data-vote="${pid}">
                     <canvas class="mug-canvas" data-sub="${pid}" width="320" height="320"></canvas>
-                    <div style="font-weight:700;font-size:0.84rem;">${escapeHtml(pName)}</div>
-                    <button class="secondary" style="padding:6px 8px;font-size:0.8rem;" data-vote="${pid}">${picked ? "Voted ✓" : "Vote"}</button>
+                    <div style="font-weight:700;font-size:0.86rem;">${escapeHtml(pName)}</div>
+                    <div class="vote-label">${picked ? "Voted ✓" : "Tap to Vote"}</div>
                   </div>
                 `;
               }).join("")}
@@ -1233,8 +1331,15 @@
           const sub = room.submissions?.[c.dataset.sub];
           drawStrokesOnCanvas(c, sub?.strokes || [], 0);
         });
-        document.querySelectorAll("[data-vote]").forEach(btn => {
-          btn.onclick = () => castVote(btn.dataset.vote);
+        document.querySelectorAll("[data-vote]").forEach(card => {
+          const pick = () => castVote(card.dataset.vote);
+          card.onclick = pick;
+          card.onkeydown = (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              pick();
+            }
+          };
         });
       }
 
