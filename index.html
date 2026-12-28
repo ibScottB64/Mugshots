@@ -30,10 +30,7 @@
       color: var(--text);
     }
 
-    body {
-      display: flex;
-      flex-direction: column;
-    }
+    body { display: flex; flex-direction: column; }
 
     .topbar {
       flex: 0 0 auto;
@@ -143,12 +140,12 @@
 
     input {
       width: 100%;
-      padding: 11px 12px;
+      padding: 10px 12px;
       border-radius: 10px;
       border: 1px solid var(--border);
       background: var(--surface-2);
       color: var(--text);
-      font-size: 0.96rem;
+      font-size: 0.94rem;
     }
 
     button.primary {
@@ -214,6 +211,7 @@
       border: 1px solid rgba(245,158,11,0.35);
     }
     .prompt-word { font-size: 1.2rem; font-weight: 900; color: #fef3c7; }
+    .banner-right { display: flex; align-items: center; gap: 6px; }
 
     .nudge-banner {
       flex: 0 0 auto;
@@ -328,7 +326,6 @@
     }
     .swatch.active { border-color: #fff; transform: scale(1.1); }
 
-    /* Compact square grid for Vote and Reveal with full-tile click/hover affordance */
     .lineup-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
@@ -348,10 +345,7 @@
       gap: 6px;
       transition: border-color 0.15s ease, transform 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
     }
-    .mug-card.votable {
-      cursor: pointer;
-      user-select: none;
-    }
+    .mug-card.votable { cursor: pointer; user-select: none; }
     .mug-card.votable:hover {
       border-color: var(--accent-2);
       background: #2b3142;
@@ -522,8 +516,15 @@
 
     const PROMPTS = [
       "Sneaky", "Smug", "Exhausted", "Startled", "Petty",
-      "Relieved", "Plotting", "Over it", "Suspicious", "Giddy"
-    ];
+      "Relieved", "Plotting", "Over it", "Suspicious", "Giddy",
+      "Skeptical", "Guilty", " smugly innocent", "Baffled", "Dramatic",
+      "Sleepy", "Defiant", "Hopeful", "Awkward", "Cocky",
+      "Panicked", "Unbothered", "Jealous", "Scheming", "Delighted",
+      "Grumpy", "Starstruck", "Nostalgic", "Pleading", "Judgmental",
+      "Feral", "Shy", "Confused", " smug grin", "Sarcastic",
+      "Cranky", "Eager", "Mortified", "Chill", "Vengeful",
+      "Daydreaming", "Furious", "Amused", "Paranoid", "Proud"
+    ].map(s => s.trim());
 
     const SILHOUETTES = [
       { id: "oval",   name: "Oval",   d: "M50 12 C78 12 88 32 88 52 C88 76 72 90 50 90 C28 90 12 76 12 52 C12 32 22 12 50 12 Z" },
@@ -642,7 +643,20 @@
       return Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
     }
 
-    // Distance filter + two-pass Laplacian smoothing before saving vector points
+    function pickNextPrompt(usedList = [], currentPrompt = "") {
+      const usedSet = new Set(Array.isArray(usedList) ? usedList : Object.values(usedList || {}));
+      if (currentPrompt) usedSet.add(currentPrompt);
+      let pool = PROMPTS.filter(p => !usedSet.has(p));
+      let nextUsed = Array.from(usedSet);
+      if (pool.length === 0) {
+        nextUsed = currentPrompt ? [currentPrompt] : [];
+        pool = PROMPTS.filter(p => p !== currentPrompt);
+      }
+      const prompt = pool[Math.floor(Math.random() * pool.length)];
+      nextUsed.push(prompt);
+      return { prompt, usedPrompts: nextUsed };
+    }
+
     function smoothPoints(pts) {
       if (pts.length < 3) return pts;
       const filtered = [pts[0]];
@@ -671,7 +685,6 @@
       return cur;
     }
 
-    // Traces a smooth quadratic Bézier path for a stroke (or prefix up to maxIdx)
     function traceBezierStroke(ctx, pts, w, h, maxIdx = pts.length - 1) {
       if (!pts || maxIdx < 1) return;
       ctx.beginPath();
@@ -710,7 +723,6 @@
         return;
       }
 
-      // Continuous solid replay: redraw completed strokes + growing active Bézier prefix
       let sIdx = 0;
       let pIdx = 1;
       function step() {
@@ -782,15 +794,25 @@
       }
     }
 
+    async function updateMyName(newName) {
+      const clean = (newName || "Player").trim().slice(0, 18) || "Player";
+      state.playerName = clean;
+      localStorage.setItem("mugshots_name", clean);
+      if (!state.room || state.mode === "solo") return;
+      await fb.update(fb.ref(fb.db, `${DB_ROOT}/${state.roomCode}/players/${playerId}`), { name: clean });
+      toast("Name updated");
+    }
+
     async function createRoom(name) {
-      const cleanName = (name || "Player").trim();
+      const cleanName = (name || "Player").trim() || "Player";
       const code = makeCode();
-      const prompt = PROMPTS[Math.floor(Math.random() * PROMPTS.length)];
+      const { prompt, usedPrompts } = pickNextPrompt([], "");
       const room = {
         code,
         phase: "lobby",
         round: 1,
         prompt,
+        usedPrompts,
         players: {
           [playerId]: { name: cleanName, isHost: true, status: "drawing", connected: true }
         },
@@ -808,7 +830,7 @@
 
     async function joinRoom(code, name) {
       const clean = (code || "").trim().toUpperCase();
-      const cleanName = (name || "Player").trim();
+      const cleanName = (name || "Player").trim() || "Player";
       if (!clean) { toast("Enter a room code"); return; }
       const snap = await fb.get(roomRef(clean));
       if (!snap.exists()) {
@@ -873,11 +895,13 @@
       state.roomCode = "SOLO";
       state.strokes = [];
       state.myVote = null;
+      const { prompt, usedPrompts } = pickNextPrompt([], "");
       state.room = {
         code: "SOLO",
         phase: "draw",
         round: 1,
-        prompt: PROMPTS[Math.floor(Math.random() * PROMPTS.length)],
+        prompt,
+        usedPrompts,
         players: {
           [playerId]: { name: state.playerName || "You", isHost: true, status: "drawing", connected: true },
           bot_1: { name: "Maya (Bot)", isHost: false, status: "done", connected: true },
@@ -890,6 +914,33 @@
         votes: {}
       };
       render();
+    }
+
+    async function rerollPrompt() {
+      if (!state.isHost || !state.room) return;
+      const { prompt, usedPrompts } = pickNextPrompt(state.room.usedPrompts, state.room.prompt);
+      state.strokes = [];
+      state.myVote = null;
+      if (state.mode === "solo") {
+        state.room.prompt = prompt;
+        state.room.usedPrompts = usedPrompts;
+        state.room.votes = {};
+        state.room.players[playerId].status = "drawing";
+        toast(`Re-rolled: ${prompt}`);
+        render();
+        return;
+      }
+      const updates = {
+        prompt,
+        usedPrompts,
+        submissions: {},
+        votes: {}
+      };
+      for (const pid of Object.keys(state.room.players || {})) {
+        updates[`players/${pid}/status`] = "drawing";
+      }
+      await fb.update(roomRef(state.roomCode), updates);
+      toast(`Re-rolled: ${prompt}`);
     }
 
     async function setPhase(phase) {
@@ -931,12 +982,14 @@
       if (!state.isHost) return;
       if (state.mode === "solo") {
         state.room.players[targetId].status = "bypassed";
+        delete state.room.submissions[targetId];
         renderPlayersModal();
         render();
         return;
       }
       await fb.update(fb.ref(fb.db, `${DB_ROOT}/${state.roomCode}/players/${targetId}`), { status: "bypassed" });
-      toast("Player bypassed");
+      await fb.remove(fb.ref(fb.db, `${DB_ROOT}/${state.roomCode}/submissions/${targetId}`));
+      toast("Bypassed for this round");
     }
 
     async function hostKickPlayer(targetId) {
@@ -955,6 +1008,7 @@
     }
 
     async function castVote(targetId) {
+      if (state.room?.players?.[playerId]?.status === "bypassed") return;
       state.myVote = targetId;
       if (state.mode === "solo") {
         state.room.votes = { [playerId]: targetId, bot_1: playerId, bot_2: "bot_1" };
@@ -967,15 +1021,16 @@
     }
 
     async function nextRound() {
-      const nextPrompt = PROMPTS[Math.floor(Math.random() * PROMPTS.length)];
+      const { prompt: nextPrompt, usedPrompts } = pickNextPrompt(state.room?.usedPrompts, state.room?.prompt);
       state.strokes = [];
       state.myVote = null;
       if (state.mode === "solo") {
         state.room.round += 1;
         state.room.prompt = nextPrompt;
+        state.room.usedPrompts = usedPrompts;
         state.room.phase = "draw";
         state.room.votes = {};
-        state.room.players[playerId].status = "drawing";
+        for (const p of Object.values(state.room.players || {})) p.status = "drawing";
         render();
         return;
       }
@@ -983,6 +1038,7 @@
         phase: "draw",
         round: (state.room.round || 1) + 1,
         prompt: nextPrompt,
+        usedPrompts,
         submissions: {},
         votes: {}
       };
@@ -1013,7 +1069,7 @@
           ${players.map(([pid, p]) => {
             const offline = p.connected === false;
             const pillClass = p.status === "done" ? "done" : (p.status === "bypassed" ? "bypassed" : "");
-            const label = offline ? "Offline" : (p.status === "done" ? "Done" : (p.status === "bypassed" ? "Bypassed" : "Drawing"));
+            const label = offline ? "Offline" : (p.status === "done" ? "Done" : (p.status === "bypassed" ? "Bypassed (Round)" : "Drawing"));
             const controls = state.isHost && pid !== playerId ? `
               <span style="display:flex;gap:5px;">
                 <button class="small-warn" data-bypass="${pid}">Bypass</button>
@@ -1090,6 +1146,7 @@
       const activePlayers = players.filter(([, p]) => p.status !== "bypassed");
       const doneCount = activePlayers.filter(([, p]) => p.status === "done").length;
       const myStatus = room.players?.[playerId]?.status;
+      const isBypassedThisRound = myStatus === "bypassed";
       const everyoneElseDone = room.phase === "draw" && activePlayers.length > 1 && doneCount === activePlayers.length - 1 && myStatus !== "done";
       const canStart = players.length >= 2;
 
@@ -1102,7 +1159,10 @@
             <div style="font-size:0.7rem;color:var(--muted);">Round ${room.round || 1}</div>
             <div class="prompt-word">${escapeHtml(room.prompt)}</div>
           </div>
-          <span class="badge">${room.phase.toUpperCase()}</span>
+          <div class="banner-right">
+            ${state.isHost && room.phase !== "reveal" ? `<button class="icon-btn" id="rerollBtn">Re-roll</button>` : ""}
+            <span class="badge">${room.phase.toUpperCase()}</span>
+          </div>
         </div>
       `;
 
@@ -1111,9 +1171,14 @@
       }
 
       if (room.phase === "lobby") {
+        const myCurrentName = room.players?.[playerId]?.name || state.playerName || "Player";
         html += `
           <div class="card">
             <h3>Lobby</h3>
+            <div class="row">
+              <input id="lobbyNameInput" value="${escapeHtml(myCurrentName)}" maxlength="18" placeholder="Edit your name" />
+              <button class="secondary" id="saveNameBtn" style="flex:0 0 auto;width:auto;">Save Name</button>
+            </div>
             ${state.mode !== "solo" ? renderQrCard(room.code) : ""}
             ${renderPlayerList(players)}
             ${state.isHost
@@ -1122,7 +1187,14 @@
           </div>
         `;
       } else if (room.phase === "draw") {
-        if (myStatus === "done") {
+        if (isBypassedThisRound) {
+          html += `
+            <div class="card wait-box">
+              <h2>Bypassed This Round</h2>
+              <p>You're sitting out this round—you'll automatically be back in for Round ${(room.round || 1) + 1}.</p>
+            </div>
+          `;
+        } else if (myStatus === "done") {
           html += `
             <div class="card wait-box">
               <h2>Mugshot Locked In</h2>
@@ -1165,19 +1237,20 @@
           `;
         }
       } else if (room.phase === "vote") {
-        const subs = Object.entries(room.submissions || {});
+        const subs = Object.entries(room.submissions || {}).filter(([pid]) => room.players?.[pid]?.status !== "bypassed");
         html += `
           <div class="card screen-fill">
             <h3 style="font-size:1rem;">Vote: "${escapeHtml(room.prompt)}"</h3>
+            ${isBypassedThisRound ? `<div class="nudge-banner">You were bypassed this round, so voting is skipped for you.</div>` : ""}
             <div class="lineup-grid">
               ${subs.map(([pid]) => {
                 const pName = room.players?.[pid]?.name || "Player";
                 const picked = state.myVote === pid;
                 return `
-                  <div class="mug-card votable ${picked ? "winner" : ""}" role="button" tabindex="0" data-vote="${pid}">
+                  <div class="mug-card ${isBypassedThisRound ? "" : "votable"} ${picked ? "winner" : ""}" ${isBypassedThisRound ? "" : `role="button" tabindex="0" data-vote="${pid}"`}>
                     <canvas class="mug-canvas" data-sub="${pid}" width="320" height="320"></canvas>
                     <div style="font-weight:700;font-size:0.86rem;">${escapeHtml(pName)}</div>
-                    <div class="vote-label">${picked ? "Voted ✓" : "Tap to Vote"}</div>
+                    <div class="vote-label">${isBypassedThisRound ? "Bypassed" : (picked ? "Voted ✓" : "Tap to Vote")}</div>
                   </div>
                 `;
               }).join("")}
@@ -1186,7 +1259,7 @@
           </div>
         `;
       } else {
-        const subs = Object.entries(room.submissions || {});
+        const subs = Object.entries(room.submissions || {}).filter(([pid]) => room.players?.[pid]?.status !== "bypassed");
         const tally = {};
         for (const v of Object.values(room.votes || {})) tally[v] = (tally[v] || 0) + 1;
         const maxVotes = Math.max(0, ...Object.values(tally));
@@ -1232,6 +1305,14 @@
           toast("Invite link copied");
         };
       });
+
+      const rerollBtn = document.getElementById("rerollBtn");
+      if (rerollBtn) rerollBtn.onclick = rerollPrompt;
+
+      const saveNameBtn = document.getElementById("saveNameBtn");
+      if (saveNameBtn) {
+        saveNameBtn.onclick = () => updateMyName(document.getElementById("lobbyNameInput").value);
+      }
 
       document.querySelectorAll("#app [data-bypass]").forEach(btn => {
         btn.onclick = () => hostBypassPlayer(btn.dataset.bypass);
