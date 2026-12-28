@@ -122,7 +122,7 @@
     .row { display: flex; gap: 10px; flex-wrap: wrap; }
     .row > * { flex: 1 1 140px; }
 
-    input, select {
+    input {
       width: 100%;
       padding: 12px 13px;
       border-radius: 12px;
@@ -208,8 +208,8 @@
     }
     .qr-box.compact { padding: 10px; gap: 12px; margin-top: 12px; }
     .qr-frame {
-      width: 144px;
-      height: 144px;
+      width: 156px;
+      height: 156px;
       background: #ffffff;
       border-radius: 10px;
       padding: 10px;
@@ -218,7 +218,7 @@
       align-items: center;
       justify-content: center;
     }
-    .qr-box.compact .qr-frame { width: 96px; height: 96px; padding: 7px; }
+    .qr-box.compact .qr-frame { width: 104px; height: 104px; padding: 7px; }
     .qr-frame canvas, .qr-frame img {
       width: 100%;
       height: 100%;
@@ -250,6 +250,7 @@
       justify-content: center;
       cursor: pointer;
       padding: 6px;
+      color: var(--text);
     }
     .sil-btn.active {
       border-color: var(--accent);
@@ -303,6 +304,7 @@
       background: var(--surface-2);
       font-size: 0.92rem;
     }
+    .player-row.offline { opacity: 0.6; }
     .pill {
       font-size: 0.75rem;
       padding: 2px 8px;
@@ -376,6 +378,7 @@
       <span>Mugshots</span>
       <span class="badge" id="modeBadge">Connecting…</span>
     </div>
+    <!-- Exit menu is intentionally isolated in the top-right corner, far from Done/Submit -->
     <div class="menu-wrap">
       <button class="icon-btn" id="menuBtn" aria-expanded="false">Room ▾</button>
       <div class="menu-popover" id="menuPopover">
@@ -401,7 +404,6 @@
 
   <div class="toast" id="toast"></div>
 
-  <!-- Spec-compliant QR library (replaces broken hand-rolled encoder) -->
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 
   <script type="module">
@@ -431,16 +433,17 @@
 
     const COLORS = ["#18181b", "#dc2626", "#2563eb", "#059669", "#d97706"];
 
+    let qrEngineStatus = "Fallback";
     function renderQrInto(container, text) {
       container.innerHTML = "";
-      if (window.qrcode) {
+      if (typeof window.qrcode === "function") {
         try {
           const qr = window.qrcode(0, "M");
           qr.addData(text);
           qr.make();
           const count = qr.getModuleCount();
+          const px = 320;
           const canvas = document.createElement("canvas");
-          const px = 280;
           canvas.width = px;
           canvas.height = px;
           const ctx = canvas.getContext("2d");
@@ -451,20 +454,21 @@
           for (let r = 0; r < count; r++) {
             for (let c = 0; c < count; c++) {
               if (qr.isDark(r, c)) {
-                ctx.fillRect(c * cell, r * cell, Math.ceil(cell), Math.ceil(cell));
+                ctx.fillRect(Math.floor(c * cell), Math.floor(r * cell), Math.ceil(cell), Math.ceil(cell));
               }
             }
           }
           container.appendChild(canvas);
+          qrEngineStatus = "Local QR OK";
           return;
         } catch (err) {
-          console.warn("qrcode-generator failed:", err);
+          console.warn("Local QR encoder error:", err);
         }
       }
-      // Fallback if CDN script was blocked
+      qrEngineStatus = "External Fallback";
       const img = document.createElement("img");
       img.alt = "QR code";
-      img.src = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=4&data=${encodeURIComponent(text)}`;
+      img.src = `https://api.qrserver.com/v1/create-qr-code/?size=280x280&margin=6&data=${encodeURIComponent(text)}`;
       container.appendChild(img);
     }
 
@@ -502,7 +506,8 @@
       activeStroke: null,
       myVote: null,
       unsub: null,
-      replayTimer: null
+      replayGen: 0,
+      replayTimers: []
     };
 
     const appEl = document.getElementById("app");
@@ -514,6 +519,12 @@
       toastEl.classList.add("show");
       clearTimeout(toastEl._t);
       toastEl._t = setTimeout(() => toastEl.classList.remove("show"), 2200);
+    }
+
+    function clearReplayTimers() {
+      state.replayGen += 1;
+      for (const id of state.replayTimers) clearTimeout(id);
+      state.replayTimers = [];
     }
 
     function inviteUrlFor(code) {
@@ -540,7 +551,7 @@
       return out;
     }
 
-    function drawStrokesOnCanvas(canvas, strokes, speedMult = 1, onDone = null) {
+    function drawStrokesOnCanvas(canvas, strokes, speedMult = 1, gen = state.replayGen) {
       const ctx = canvas.getContext("2d");
       const w = canvas.width;
       const h = canvas.height;
@@ -548,10 +559,7 @@
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
 
-      if (!strokes || strokes.length === 0) {
-        if (onDone) onDone();
-        return;
-      }
+      if (!strokes || strokes.length === 0) return;
 
       if (speedMult === 0) {
         for (const s of strokes) {
@@ -565,18 +573,15 @@
           }
           ctx.stroke();
         }
-        if (onDone) onDone();
         return;
       }
 
       let sIdx = 0;
       let pIdx = 1;
       function step() {
+        if (gen !== state.replayGen) return;
         const s = strokes[sIdx];
-        if (!s) {
-          if (onDone) onDone();
-          return;
-        }
+        if (!s) return;
         ctx.strokeStyle = s.color;
         ctx.lineWidth = s.width * (w / 400);
         if (s.points && s.points.length >= 2 && pIdx < s.points.length) {
@@ -585,11 +590,11 @@
           ctx.lineTo(s.points[pIdx].x * w, s.points[pIdx].y * h);
           ctx.stroke();
           pIdx += 2;
-          state.replayTimer = setTimeout(step, 16 / speedMult);
+          state.replayTimers.push(setTimeout(step, 16 / speedMult));
         } else {
           sIdx++;
           pIdx = 1;
-          state.replayTimer = setTimeout(step, 45 / speedMult);
+          state.replayTimers.push(setTimeout(step, 45 / speedMult));
         }
       }
       step();
@@ -607,6 +612,15 @@
 
     function roomRef(code) {
       return fb.ref(fb.db, `${DB_ROOT}/${code}`);
+    }
+
+    async function promoteHostIfNeeded(room, code) {
+      const players = Object.entries(room.players || {});
+      if (!players.length) return;
+      const hasHost = players.some(([, p]) => p.isHost && p.connected !== false);
+      if (hasHost) return;
+      const nextHostId = players.find(([, p]) => p.connected !== false)?.[0] || players[0][0];
+      await fb.update(fb.ref(fb.db, `${DB_ROOT}/${code}/players/${nextHostId}`), { isHost: true });
     }
 
     async function createRoom(name) {
@@ -672,13 +686,14 @@
         }
         state.room = room;
         state.isHost = Boolean(room.players && room.players[playerId]?.isHost);
+        if (state.isHost) promoteHostIfNeeded(room, code).catch(() => {});
         render();
       });
     }
 
     function resetToHome() {
       if (state.unsub) { state.unsub(); state.unsub = null; }
-      clearTimeout(state.replayTimer);
+      clearReplayTimers();
       state.room = null;
       state.roomCode = "";
       state.pendingCode = "";
@@ -812,7 +827,7 @@
         <div class="qr-box ${compact ? "compact" : ""}">
           <div class="qr-frame" data-qr-url="${escapeHtml(url)}"></div>
           <div class="qr-meta">
-            <div style="font-size:0.75rem;color:var(--muted);">Scan to join (URL + code)</div>
+            <div style="font-size:0.75rem;color:var(--muted);">Scan to join · <span data-qr-status>${escapeHtml(qrEngineStatus)}</span></div>
             <div class="qr-code">${escapeHtml(code)}</div>
             <div class="qr-url">${escapeHtml(url)}</div>
             <button class="icon-btn" data-copy-invite="${escapeHtml(url)}">Copy Invite Link</button>
@@ -822,7 +837,7 @@
     }
 
     function render() {
-      clearTimeout(state.replayTimer);
+      clearReplayTimers();
       modeBadge.textContent = state.mode === "solo" ? "Solo / Bot" : (state.roomCode ? `Room ${state.roomCode}` : "Firebase Live");
 
       if (!state.room) {
@@ -935,7 +950,7 @@
           <div class="card">
             <h3>Vote: Who nailed "${escapeHtml(room.prompt)}"?</h3>
             <div class="lineup-grid" style="margin-top:10px;">
-              ${subs.map(([pid, sub]) => {
+              ${subs.map(([pid]) => {
                 const pName = room.players?.[pid]?.name || "Player";
                 const picked = state.myVote === pid;
                 return `
@@ -961,7 +976,7 @@
             <h3>Lineup Reveal</h3>
             <p>Winning strokes replay at 2× speed. Judges read the vibe, not the draftsmanship.</p>
             <div class="lineup-grid">
-              ${subs.map(([pid, sub]) => {
+              ${subs.map(([pid]) => {
                 const votes = tally[pid] || 0;
                 const isWinner = maxVotes > 0 && votes === maxVotes;
                 const pName = room.players?.[pid]?.name || "Player";
@@ -987,8 +1002,9 @@
       return `
         <div class="player-list">
           ${players.map(([pid, p]) => {
+            const offline = p.connected === false;
             const pillClass = p.status === "done" ? "done" : (p.status === "bypassed" ? "bypassed" : "");
-            const label = p.status === "done" ? "Done" : (p.status === "bypassed" ? "Bypassed" : "Drawing");
+            const label = offline ? "Offline" : (p.status === "done" ? "Done" : (p.status === "bypassed" ? "Bypassed" : "Drawing"));
             const controls = state.isHost && pid !== playerId ? `
               <span style="display:flex;gap:5px;">
                 <button class="small-warn" data-bypass="${pid}">Bypass</button>
@@ -996,7 +1012,7 @@
               </span>
             ` : "";
             return `
-              <div class="player-row">
+              <div class="player-row ${offline ? "offline" : ""}">
                 <span>${escapeHtml(p.name)} ${p.isHost ? "· Host" : ""}</span>
                 <span style="display:flex;align-items:center;gap:6px;">
                   <span class="pill ${pillClass}">${label}</span>
@@ -1013,7 +1029,11 @@
       const room = state.room;
       if (!room) return;
 
-      document.querySelectorAll("[data-qr-url]").forEach(el => renderQrInto(el, el.dataset.qrUrl));
+      document.querySelectorAll("[data-qr-url]").forEach(el => {
+        renderQrInto(el, el.dataset.qrUrl);
+        const statusEl = el.closest(".qr-box")?.querySelector("[data-qr-status]");
+        if (statusEl) statusEl.textContent = qrEngineStatus;
+      });
       document.querySelectorAll("[data-copy-invite]").forEach(btn => {
         btn.onclick = async () => {
           await navigator.clipboard?.writeText(btn.dataset.copyInvite).catch(() => {});
@@ -1062,12 +1082,14 @@
 
         document.querySelectorAll("[data-sil]").forEach(btn => {
           btn.onclick = () => {
+            if (state.activeStroke) return;
             state.selectedSilhouette = btn.dataset.sil;
             render();
           };
         });
         document.querySelectorAll("[data-color]").forEach(btn => {
           btn.onclick = () => {
+            if (state.activeStroke) return;
             state.color = btn.dataset.color;
             render();
           };
@@ -1123,10 +1145,11 @@
       }
 
       if (room.phase === "reveal") {
+        const gen = state.replayGen;
         document.querySelectorAll("canvas[data-reveal]").forEach(c => {
           const sub = room.submissions?.[c.dataset.reveal];
           const isWinner = c.dataset.winner === "1";
-          drawStrokesOnCanvas(c, sub?.strokes || [], isWinner ? 2 : 0);
+          drawStrokesOnCanvas(c, sub?.strokes || [], isWinner ? 2 : 0, gen);
         });
       }
     }
