@@ -1,0 +1,1051 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Mugshots — Face &amp; Vibe Party Game</title>
+  <style>
+    :root {
+      --bg: #121318;
+      --surface: #1b1d25;
+      --surface-2: #242733;
+      --text: #f3f4f8;
+      --muted: #a3a8ba;
+      --accent: #f59e0b;
+      --accent-2: #38bdf8;
+      --danger: #ef4444;
+      --ok: #22c55e;
+      --border: rgba(255,255,255,0.1);
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: rgba(18, 19, 24, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      font-size: 1.05rem;
+    }
+
+    .badge {
+      font-size: 0.72rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+
+    .menu-wrap { position: relative; }
+    .icon-btn {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 7px 11px;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+
+    .menu-popover {
+      display: none;
+      position: absolute;
+      right: 0;
+      top: 42px;
+      width: 210px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 6px;
+      box-shadow: 0 14px 34px rgba(0,0,0,0.45);
+      z-index: 40;
+    }
+    .menu-popover.open { display: block; }
+    .menu-item {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      color: var(--text);
+      border: none;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+    .menu-item:hover { background: var(--surface-2); }
+    .menu-item.danger { color: #fca5a5; }
+
+    .container {
+      width: 100%;
+      max-width: 560px;
+      margin: 0 auto;
+      padding: 16px 14px 44px;
+      flex: 1;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+
+    h1, h2, h3 { margin: 0 0 8px; }
+    p { margin: 0 0 10px; color: var(--muted); line-height: 1.45; }
+
+    .row { display: flex; gap: 10px; flex-wrap: wrap; }
+    .row > * { flex: 1 1 140px; }
+
+    input, select {
+      width: 100%;
+      padding: 12px 13px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 1rem;
+    }
+
+    button.primary {
+      width: 100%;
+      padding: 13px 16px;
+      border-radius: 12px;
+      border: none;
+      background: var(--accent);
+      color: #14110b;
+      font-weight: 800;
+      font-size: 1rem;
+      cursor: pointer;
+    }
+    button.secondary {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-weight: 600;
+      font-size: 0.92rem;
+      cursor: pointer;
+    }
+    button.small-danger {
+      padding: 5px 9px;
+      border-radius: 8px;
+      border: 1px solid rgba(239,68,68,0.45);
+      background: rgba(239,68,68,0.14);
+      color: #fecaca;
+      font-size: 0.78rem;
+      cursor: pointer;
+    }
+    button.small-warn {
+      padding: 5px 9px;
+      border-radius: 8px;
+      border: 1px solid rgba(245,158,11,0.45);
+      background: rgba(245,158,11,0.14);
+      color: #fde68a;
+      font-size: 0.78rem;
+      cursor: pointer;
+    }
+
+    .prompt-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, rgba(245,158,11,0.18), rgba(56,189,248,0.12));
+      border: 1px solid rgba(245,158,11,0.35);
+      margin-bottom: 12px;
+    }
+    .prompt-word { font-size: 1.35rem; font-weight: 900; color: #fef3c7; }
+
+    .nudge-banner {
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(56,189,248,0.14);
+      border: 1px solid rgba(56,189,248,0.4);
+      color: #bae6fd;
+      font-size: 0.9rem;
+      margin-bottom: 12px;
+    }
+
+    .sil-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .sil-btn {
+      aspect-ratio: 1 / 1;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 6px;
+    }
+    .sil-btn.active {
+      border-color: var(--accent);
+      background: rgba(245,158,11,0.16);
+    }
+
+    .canvas-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      background: #faf8f5;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 2px solid var(--border);
+      touch-action: none;
+    }
+    canvas.layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    canvas.guide-layer { pointer-events: none; opacity: 0.28; }
+
+    .palette {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 10px 0 12px;
+      flex-wrap: wrap;
+    }
+    .swatches { display: flex; gap: 8px; }
+    .swatch {
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      border: 2px solid transparent;
+      cursor: pointer;
+    }
+    .swatch.active { border-color: #fff; transform: scale(1.1); }
+
+    .player-list { display: flex; flex-direction: column; gap: 8px; }
+    .player-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 12px;
+      border-radius: 12px;
+      background: var(--surface-2);
+      font-size: 0.92rem;
+    }
+    .pill {
+      font-size: 0.75rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.08);
+      color: var(--muted);
+    }
+    .pill.done { background: rgba(34,197,94,0.2); color: #86efac; }
+    .pill.bypassed { background: rgba(245,158,11,0.2); color: #fde68a; }
+
+    .lineup-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+    .mug-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px;
+      text-align: center;
+    }
+    .mug-card.winner { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+    .mug-canvas {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      background: #faf8f5;
+      border-radius: 10px;
+      margin-bottom: 8px;
+    }
+
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.65);
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 60;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 100%;
+      max-width: 360px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+    }
+    .toast {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid rgba(255,255,255,0.2);
+      padding: 9px 14px;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      z-index: 80;
+      display: none;
+    }
+    .toast.show { display: block; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span>Mugshots</span>
+      <span class="badge" id="modeBadge">Connecting…</span>
+    </div>
+    <!-- Exit menu is intentionally isolated in the top-right corner, far from Done/Submit -->
+    <div class="menu-wrap">
+      <button class="icon-btn" id="menuBtn" aria-expanded="false">Room ▾</button>
+      <div class="menu-popover" id="menuPopover">
+        <button class="menu-item" id="copyRoomBtn">Copy Room Code</button>
+        <button class="menu-item danger" id="exitRoomBtn">Leave Room</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" id="app"></main>
+
+  <div class="modal-backdrop" id="exitModal">
+    <div class="modal">
+      <h3>Leave this room?</h3>
+      <p>No hard feelings—party rooms are unpredictable. You can jump back in anytime with the room code.</p>
+      <div class="row" style="margin-top: 14px;">
+        <button class="secondary" id="cancelExitBtn">Stay</button>
+        <button class="primary" style="background: var(--danger); color: #fff;" id="confirmExitBtn">Leave Room</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script type="module">
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyDdMO8oBRkg4194pyw2aJOrz3wIdQcbgPc",
+      authDomain: "mugshots-fd1de.firebaseapp.com",
+      databaseURL: "https://mugshots-fd1de-default-rtdb.firebaseio.com",
+      projectId: "mugshots-fd1de",
+      storageBucket: "mugshots-fd1de.firebasestorage.app",
+      messagingSenderId: "961843628680",
+      appId: "1:961843628680:web:ec8a56a4e337565ac62d3d"
+    };
+    const DB_ROOT = "mugshots_rooms";
+
+    const PROMPTS = [
+      "Sneaky", "Smug", "Exhausted", "Startled", "Petty",
+      "Relieved", "Plotting", "Over it", "Suspicious", "Giddy"
+    ];
+
+    const SILHOUETTES = [
+      { id: "oval",   name: "Oval",   d: "M50 12 C78 12 88 32 88 52 C88 76 72 90 50 90 C28 90 12 76 12 52 C12 32 22 12 50 12 Z" },
+      { id: "block",  name: "Block",  d: "M20 18 Q50 12 80 18 Q88 50 82 82 Q50 90 18 82 Q12 50 20 18 Z" },
+      { id: "pear",   name: "Pear",   d: "M50 14 C70 14 78 28 80 46 C86 68 78 90 50 90 C22 90 14 68 20 46 C22 28 30 14 50 14 Z" },
+      { id: "taper",  name: "Taper",  d: "M16 20 Q50 12 84 20 Q76 54 62 86 Q50 92 38 86 Q24 54 16 20 Z" },
+      { id: "pebble", name: "Pebble", d: "M48 13 C75 13 90 34 86 58 C82 80 62 90 42 88 C20 86 11 64 16 42 C20 24 30 13 48 13 Z" }
+    ];
+
+    const COLORS = ["#18181b", "#dc2626", "#2563eb", "#059669", "#d97706"];
+
+    let fb = null;
+    let firebaseEnabled = false;
+    try {
+      const [{ initializeApp }, dbMod] = await Promise.all([
+        import("https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js"),
+        import("https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js")
+      ]);
+      const app = initializeApp(FIREBASE_CONFIG);
+      fb = { db: dbMod.getDatabase(app), ...dbMod };
+      firebaseEnabled = true;
+    } catch (e) {
+      console.warn("Firebase fallback to Solo/Bot mode:", e);
+    }
+
+    const playerId = sessionStorage.getItem("mugshots_pid") || ("p_" + Math.random().toString(36).slice(2, 9));
+    sessionStorage.setItem("mugshots_pid", playerId);
+
+    const state = {
+      mode: firebaseEnabled ? "lobby" : "solo",
+      roomCode: "",
+      isHost: false,
+      playerName: localStorage.getItem("mugshots_name") || "Player",
+      room: null,
+      selectedSilhouette: "oval",
+      color: "#18181b",
+      width: 7,
+      strokes: [],
+      activeStroke: null,
+      myVote: null,
+      unsub: null,
+      replayTimer: null
+    };
+
+    const appEl = document.getElementById("app");
+    const modeBadge = document.getElementById("modeBadge");
+    const toastEl = document.getElementById("toast");
+
+    function toast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add("show");
+      clearTimeout(toastEl._t);
+      toastEl._t = setTimeout(() => toastEl.classList.remove("show"), 2200);
+    }
+
+    function makeCode() {
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+      return Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+    }
+
+    function smoothPoints(pts) {
+      if (pts.length < 3) return pts;
+      const out = [pts[0]];
+      for (let i = 1; i < pts.length - 1; i++) {
+        out.push({
+          x: (pts[i].x + pts[i + 1].x) / 2,
+          y: (pts[i].y + pts[i + 1].y) / 2
+        });
+      }
+      out.push(pts[pts.length - 1]);
+      return out;
+    }
+
+    function drawStrokesOnCanvas(canvas, strokes, speedMult = 1, onDone = null) {
+      const ctx = canvas.getContext("2d");
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      if (!strokes || strokes.length === 0) {
+        if (onDone) onDone();
+        return;
+      }
+
+      if (speedMult === 0) {
+        for (const s of strokes) {
+          if (!s.points || s.points.length < 2) continue;
+          ctx.strokeStyle = s.color;
+          ctx.lineWidth = s.width * (w / 400);
+          ctx.beginPath();
+          ctx.moveTo(s.points[0].x * w, s.points[0].y * h);
+          for (let i = 1; i < s.points.length; i++) {
+            ctx.lineTo(s.points[i].x * w, s.points[i].y * h);
+          }
+          ctx.stroke();
+        }
+        if (onDone) onDone();
+        return;
+      }
+
+      let sIdx = 0;
+      let pIdx = 1;
+      function step() {
+        const s = strokes[sIdx];
+        if (!s) {
+          if (onDone) onDone();
+          return;
+        }
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = s.width * (w / 400);
+        if (s.points && s.points.length >= 2 && pIdx < s.points.length) {
+          ctx.beginPath();
+          ctx.moveTo(s.points[pIdx - 1].x * w, s.points[pIdx - 1].y * h);
+          ctx.lineTo(s.points[pIdx].x * w, s.points[pIdx].y * h);
+          ctx.stroke();
+          pIdx += 2;
+          state.replayTimer = setTimeout(step, 16 / speedMult);
+        } else {
+          sIdx++;
+          pIdx = 1;
+          state.replayTimer = setTimeout(step, 45 / speedMult);
+        }
+      }
+      step();
+    }
+
+    function makeBotStrokes(styleSeed) {
+      const eyeY = 0.43;
+      const mouthY = styleSeed % 2 === 0 ? 0.67 : 0.63;
+      return [
+        { color: "#18181b", width: 8, points: [{ x: 0.28, y: eyeY }, { x: 0.36, y: eyeY - 0.03 }, { x: 0.42, y: eyeY }] },
+        { color: "#18181b", width: 8, points: [{ x: 0.58, y: eyeY }, { x: 0.64, y: eyeY - 0.03 }, { x: 0.72, y: eyeY }] },
+        { color: "#18181b", width: 8, points: [{ x: 0.34, y: mouthY }, { x: 0.5, y: mouthY + (styleSeed === 0 ? 0.07 : -0.04) }, { x: 0.68, y: mouthY - 0.03 }] }
+      ];
+    }
+
+    function roomRef(code) {
+      return fb.ref(fb.db, `${DB_ROOT}/${code}`);
+    }
+
+    async function createRoom(name) {
+      const code = makeCode();
+      const prompt = PROMPTS[Math.floor(Math.random() * PROMPTS.length)];
+      const room = {
+        code,
+        phase: "lobby",
+        round: 1,
+        prompt,
+        timerMode: "unlimited",
+        players: {
+          [playerId]: { name, isHost: true, status: "drawing", connected: true }
+        },
+        submissions: {},
+        votes: {}
+      };
+      state.roomCode = code;
+      state.isHost = true;
+      state.room = room;
+      await fb.set(roomRef(code), room);
+      const pRef = fb.ref(fb.db, `${DB_ROOT}/${code}/players/${playerId}/connected`);
+      fb.onDisconnect(pRef).set(false);
+      subscribeRoom(code);
+    }
+
+    async function joinRoom(code, name) {
+      const clean = code.trim().toUpperCase();
+      const snap = await fb.get(roomRef(clean));
+      if (!snap.exists()) {
+        toast("Room not found");
+        return;
+      }
+      state.roomCode = clean;
+      state.isHost = false;
+      await fb.update(fb.ref(fb.db, `${DB_ROOT}/${clean}/players/${playerId}`), {
+        name,
+        isHost: false,
+        status: "drawing",
+        connected: true
+      });
+      const pRef = fb.ref(fb.db, `${DB_ROOT}/${clean}/players/${playerId}/connected`);
+      fb.onDisconnect(pRef).set(false);
+      subscribeRoom(clean);
+    }
+
+    function subscribeRoom(code) {
+      if (state.unsub) state.unsub();
+      state.unsub = fb.onValue(roomRef(code), (snap) => {
+        if (!snap.exists()) {
+          toast("Room closed");
+          resetToHome();
+          return;
+        }
+        const room = snap.val();
+        if (room.kicked && room.kicked[playerId]) {
+          toast("You were removed from the room");
+          resetToHome();
+          return;
+        }
+        state.room = room;
+        state.isHost = Boolean(room.players && room.players[playerId]?.isHost);
+        render();
+      });
+    }
+
+    function resetToHome() {
+      if (state.unsub) { state.unsub(); state.unsub = null; }
+      clearTimeout(state.replayTimer);
+      state.room = null;
+      state.roomCode = "";
+      state.isHost = false;
+      state.strokes = [];
+      state.myVote = null;
+      state.mode = firebaseEnabled ? "lobby" : "solo";
+      render();
+    }
+
+    function startSoloDemo() {
+      state.mode = "solo";
+      state.isHost = true;
+      state.roomCode = "SOLO";
+      state.strokes = [];
+      state.myVote = null;
+      state.room = {
+        code: "SOLO",
+        phase: "draw",
+        round: 1,
+        prompt: PROMPTS[Math.floor(Math.random() * PROMPTS.length)],
+        timerMode: "unlimited",
+        players: {
+          [playerId]: { name: state.playerName || "You", isHost: true, status: "drawing", connected: true },
+          bot_1: { name: "Maya (Bot)", isHost: false, status: "done", connected: true },
+          bot_2: { name: "Leo (Bot)", isHost: false, status: "done", connected: true }
+        },
+        submissions: {
+          bot_1: { silhouette: "pear", strokes: makeBotStrokes(0), bypassed: false },
+          bot_2: { silhouette: "block", strokes: makeBotStrokes(1), bypassed: false }
+        },
+        votes: {}
+      };
+      render();
+    }
+
+    async function setPhase(phase) {
+      if (state.mode === "solo") {
+        state.room.phase = phase;
+        render();
+        return;
+      }
+      await fb.update(roomRef(state.roomCode), { phase });
+    }
+
+    async function submitDrawing() {
+      const sub = {
+        silhouette: state.selectedSilhouette,
+        strokes: state.strokes,
+        bypassed: false
+      };
+      if (state.mode === "solo") {
+        state.room.submissions[playerId] = sub;
+        state.room.players[playerId].status = "done";
+        state.room.phase = "vote";
+        render();
+        return;
+      }
+      await fb.set(fb.ref(fb.db, `${DB_ROOT}/${state.roomCode}/submissions/${playerId}`), sub);
+      await fb.update(fb.ref(fb.db, `${DB_ROOT}/${state.roomCode}/players/${playerId}`), { status: "done" });
+      toast("Mugshot locked in");
+      render();
+    }
+
+    async function hostBypassPlayer(targetId) {
+      if (!state.isHost) return;
+      if (state.mode === "solo") {
+        state.room.players[targetId].status = "bypassed";
+        render();
+        return;
+      }
+      await fb.update(fb.ref(fb.db, `${DB_ROOT}/${state.roomCode}/players/${targetId}`), { status: "bypassed" });
+      toast("Player bypassed for this round");
+    }
+
+    async function hostKickPlayer(targetId) {
+      if (!state.isHost || targetId === playerId) return;
+      if (state.mode === "solo") {
+        delete state.room.players[targetId];
+        delete state.room.submissions[targetId];
+        render();
+        return;
+      }
+      await fb.update(fb.ref(fb.db, `${DB_ROOT}/${state.roomCode}/kicked`), { [targetId]: true });
+      await fb.remove(fb.ref(fb.db, `${DB_ROOT}/${state.roomCode}/players/${targetId}`));
+      await fb.remove(fb.ref(fb.db, `${DB_ROOT}/${state.roomCode}/submissions/${targetId}`));
+      toast("Player removed");
+    }
+
+    async function castVote(targetId) {
+      state.myVote = targetId;
+      if (state.mode === "solo") {
+        state.room.votes = { [playerId]: targetId, bot_1: playerId, bot_2: "bot_1" };
+        state.room.phase = "reveal";
+        render();
+        return;
+      }
+      await fb.set(fb.ref(fb.db, `${DB_ROOT}/${state.roomCode}/votes/${playerId}`), targetId);
+      render();
+    }
+
+    async function nextRound() {
+      const nextPrompt = PROMPTS[Math.floor(Math.random() * PROMPTS.length)];
+      state.strokes = [];
+      state.myVote = null;
+      if (state.mode === "solo") {
+        state.room.round += 1;
+        state.room.prompt = nextPrompt;
+        state.room.phase = "draw";
+        state.room.votes = {};
+        state.room.players[playerId].status = "drawing";
+        render();
+        return;
+      }
+      const updates = {
+        phase: "draw",
+        round: (state.room.round || 1) + 1,
+        prompt: nextPrompt,
+        submissions: {},
+        votes: {}
+      };
+      for (const pid of Object.keys(state.room.players || {})) {
+        updates[`players/${pid}/status`] = "drawing";
+      }
+      await fb.update(roomRef(state.roomCode), updates);
+    }
+
+    function render() {
+      clearTimeout(state.replayTimer);
+      modeBadge.textContent = state.mode === "solo" ? "Solo / Bot" : (state.roomCode ? `Room ${state.roomCode}` : "Firebase Live");
+
+      if (!state.room) {
+        appEl.innerHTML = `
+          <div class="card">
+            <h1>Mugshots</h1>
+            <p>Low-pressure face &amp; vibe party game. Pick a faint silhouette spark, draw the emotion, and vote on who nailed the read.</p>
+            <label style="display:block;font-size:0.85rem;color:var(--muted);margin-bottom:6px;">Your Name</label>
+            <input id="nameInput" value="${escapeHtml(state.playerName)}" maxlength="18" placeholder="Display name" />
+            <div class="row" style="margin-top:12px;">
+              <button class="primary" id="createBtn" ${firebaseEnabled ? "" : "disabled style='opacity:0.5'"}>Create Room</button>
+            </div>
+            <div class="row" style="margin-top:10px;">
+              <input id="codeInput" maxlength="4" placeholder="4-letter code" style="text-transform:uppercase" />
+              <button class="secondary" id="joinBtn" ${firebaseEnabled ? "" : "disabled style='opacity:0.5'"}>Join Room</button>
+            </div>
+            <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;" />
+            <button class="secondary" id="soloBtn">Quick Try (Solo + Bots, No Firebase)</button>
+            ${!firebaseEnabled ? `<p style="font-size:0.8rem;margin-top:8px;">Could not load Firebase SDK—Solo/Bot mode is active automatically.</p>` : ""}
+          </div>
+        `;
+        document.getElementById("nameInput").oninput = (e) => {
+          state.playerName = e.target.value.trim() || "Player";
+          localStorage.setItem("mugshots_name", state.playerName);
+        };
+        document.getElementById("soloBtn").onclick = startSoloDemo;
+        if (firebaseEnabled) {
+          document.getElementById("createBtn").onclick = () => createRoom(state.playerName);
+          document.getElementById("joinBtn").onclick = () => joinRoom(document.getElementById("codeInput").value, state.playerName);
+        }
+        return;
+      }
+
+      const room = state.room;
+      const players = Object.entries(room.players || {});
+      const activePlayers = players.filter(([, p]) => p.status !== "bypassed");
+      const doneCount = activePlayers.filter(([, p]) => p.status === "done").length;
+      const myStatus = room.players?.[playerId]?.status;
+      const everyoneElseDone = room.phase === "draw" && activePlayers.length > 1 && doneCount === activePlayers.length - 1 && myStatus !== "done";
+
+      let html = `
+        <div class="prompt-banner">
+          <div>
+            <div style="font-size:0.75rem;color:var(--muted);">Round ${room.round || 1} · Unlimited Time</div>
+            <div class="prompt-word">${escapeHtml(room.prompt)}</div>
+          </div>
+          <span class="badge">${room.phase.toUpperCase()}</span>
+        </div>
+      `;
+
+      if (everyoneElseDone) {
+        html += `<div class="nudge-banner">Everyone else is locked in—room is waiting on you whenever you're ready.</div>`;
+      }
+
+      if (room.phase === "lobby") {
+        html += `
+          <div class="card">
+            <h3>Lobby · Code ${room.code}</h3>
+            <p>Share this code or URL with phones. Rounds are unlimited—everyone hits Done when ready.</p>
+            ${renderPlayerList(players)}
+            ${state.isHost ? `<button class="primary" style="margin-top:12px;" id="startRoundBtn">Start Round ${room.round || 1}</button>` : `<p style="margin-top:12px;">Waiting for host to start…</p>`}
+          </div>
+        `;
+      } else if (room.phase === "draw") {
+        html += `
+          <div class="card">
+            <div style="font-size:0.85rem;color:var(--muted);margin-bottom:6px;">Optional silhouette spark (faint guide only)</div>
+            <div class="sil-grid">
+              ${SILHOUETTES.map(s => `
+                <button class="sil-btn ${state.selectedSilhouette === s.id ? "active" : ""}" data-sil="${s.id}" title="${s.name}">
+                  <svg viewBox="0 0 100 100" width="100%" height="100%">
+                    <path d="${s.d}" fill="none" stroke="currentColor" stroke-width="5" stroke-dasharray="6 5" />
+                  </svg>
+                </button>
+              `).join("")}
+            </div>
+
+            <div class="canvas-wrap">
+              <canvas class="layer guide-layer" id="guideCanvas" width="400" height="400"></canvas>
+              <canvas class="layer" id="drawCanvas" width="400" height="400"></canvas>
+            </div>
+
+            <div class="palette">
+              <div class="swatches">
+                ${COLORS.map(c => `<button class="swatch ${state.color === c ? "active" : ""}" style="background:${c}" data-color="${c}"></button>`).join("")}
+              </div>
+              <div style="display:flex;gap:8px;">
+                <button class="icon-btn" id="undoBtn">Undo</button>
+                <button class="icon-btn" id="clearBtn">Clear</button>
+              </div>
+            </div>
+
+            <button class="primary" id="submitBtn">${myStatus === "done" ? "Submitted (Update)" : "Done / Submit"}</button>
+          </div>
+
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+              <strong>Room Status (${doneCount}/${activePlayers.length} done)</strong>
+              ${state.isHost ? `<button class="icon-btn" id="toVoteBtn">Move to Vote</button>` : ""}
+            </div>
+            ${renderPlayerList(players)}
+          </div>
+        `;
+      } else if (room.phase === "vote") {
+        const subs = Object.entries(room.submissions || {});
+        html += `
+          <div class="card">
+            <h3>Vote: Who nailed "${escapeHtml(room.prompt)}"?</h3>
+            <div class="lineup-grid" style="margin-top:10px;">
+              ${subs.map(([pid, sub]) => {
+                const pName = room.players?.[pid]?.name || "Player";
+                const picked = state.myVote === pid;
+                return `
+                  <div class="mug-card ${picked ? "winner" : ""}">
+                    <canvas class="mug-canvas" data-sub="${pid}" width="320" height="320"></canvas>
+                    <div style="font-weight:700;margin-bottom:6px;">${escapeHtml(pName)}</div>
+                    <button class="secondary" data-vote="${pid}">${picked ? "Voted ✓" : "Vote This Mug"}</button>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+            ${state.isHost ? `<button class="primary" style="margin-top:12px;" id="toRevealBtn">Reveal Lineup</button>` : ""}
+          </div>
+        `;
+      } else {
+        const subs = Object.entries(room.submissions || {});
+        const tally = {};
+        for (const v of Object.values(room.votes || {})) tally[v] = (tally[v] || 0) + 1;
+        const maxVotes = Math.max(0, ...Object.values(tally));
+
+        html += `
+          <div class="card">
+            <h3>Lineup Reveal</h3>
+            <p>Winning strokes replay at 2× speed. Judges read the vibe, not the draftsmanship.</p>
+            <div class="lineup-grid">
+              ${subs.map(([pid, sub]) => {
+                const votes = tally[pid] || 0;
+                const isWinner = maxVotes > 0 && votes === maxVotes;
+                const pName = room.players?.[pid]?.name || "Player";
+                return `
+                  <div class="mug-card ${isWinner ? "winner" : ""}">
+                    <canvas class="mug-canvas" data-reveal="${pid}" data-winner="${isWinner ? "1" : "0"}" width="320" height="320"></canvas>
+                    <div style="font-weight:800;">${escapeHtml(pName)} ${isWinner ? "★" : ""}</div>
+                    <div style="font-size:0.82rem;color:var(--muted);">${votes} vote${votes === 1 ? "" : "s"}</div>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+            ${state.isHost ? `<button class="primary" style="margin-top:14px;" id="nextRoundBtn">Next Round</button>` : `<p style="margin-top:12px;">Waiting for host for next round…</p>`}
+          </div>
+        `;
+      }
+
+      appEl.innerHTML = html;
+      wirePhaseEvents();
+    }
+
+    function renderPlayerList(players) {
+      return `
+        <div class="player-list">
+          ${players.map(([pid, p]) => {
+            const pillClass = p.status === "done" ? "done" : (p.status === "bypassed" ? "bypassed" : "");
+            const label = p.status === "done" ? "Done" : (p.status === "bypassed" ? "Bypassed" : "Drawing");
+            const controls = state.isHost && pid !== playerId ? `
+              <span style="display:flex;gap:5px;">
+                <button class="small-warn" data-bypass="${pid}">Bypass</button>
+                <button class="small-danger" data-kick="${pid}">Kick</button>
+              </span>
+            ` : "";
+            return `
+              <div class="player-row">
+                <span>${escapeHtml(p.name)} ${p.isHost ? "· Host" : ""}</span>
+                <span style="display:flex;align-items:center;gap:6px;">
+                  <span class="pill ${pillClass}">${label}</span>
+                  ${controls}
+                </span>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      `;
+    }
+
+    function wirePhaseEvents() {
+      const room = state.room;
+      if (!room) return;
+
+      document.querySelectorAll("[data-bypass]").forEach(btn => {
+        btn.onclick = () => hostBypassPlayer(btn.dataset.bypass);
+      });
+      document.querySelectorAll("[data-kick]").forEach(btn => {
+        btn.onclick = () => hostKickPlayer(btn.dataset.kick);
+      });
+
+      const startBtn = document.getElementById("startRoundBtn");
+      if (startBtn) startBtn.onclick = () => setPhase("draw");
+
+      const toVoteBtn = document.getElementById("toVoteBtn");
+      if (toVoteBtn) toVoteBtn.onclick = () => setPhase("vote");
+
+      const toRevealBtn = document.getElementById("toRevealBtn");
+      if (toRevealBtn) toRevealBtn.onclick = () => setPhase("reveal");
+
+      const nextRoundBtn = document.getElementById("nextRoundBtn");
+      if (nextRoundBtn) nextRoundBtn.onclick = nextRound;
+
+      if (room.phase === "draw") {
+        const guideCanvas = document.getElementById("guideCanvas");
+        const drawCanvas = document.getElementById("drawCanvas");
+        const gCtx = guideCanvas.getContext("2d");
+
+        function paintGuide() {
+          gCtx.clearRect(0, 0, 400, 400);
+          const sil = SILHOUETTES.find(s => s.id === state.selectedSilhouette) || SILHOUETTES[0];
+          const p = new Path2D(sil.d);
+          gCtx.save();
+          gCtx.scale(4, 4);
+          gCtx.strokeStyle = "#475569";
+          gCtx.lineWidth = 2.2;
+          gCtx.setLineDash([4, 4]);
+          gCtx.stroke(p);
+          gCtx.restore();
+        }
+        paintGuide();
+        drawStrokesOnCanvas(drawCanvas, state.strokes, 0);
+
+        document.querySelectorAll("[data-sil]").forEach(btn => {
+          btn.onclick = () => {
+            state.selectedSilhouette = btn.dataset.sil;
+            render();
+          };
+        });
+        document.querySelectorAll("[data-color]").forEach(btn => {
+          btn.onclick = () => {
+            state.color = btn.dataset.color;
+            render();
+          };
+        });
+        document.getElementById("undoBtn").onclick = () => {
+          state.strokes.pop();
+          drawStrokesOnCanvas(drawCanvas, state.strokes, 0);
+        };
+        document.getElementById("clearBtn").onclick = () => {
+          state.strokes = [];
+          drawStrokesOnCanvas(drawCanvas, state.strokes, 0);
+        };
+        document.getElementById("submitBtn").onclick = submitDrawing;
+
+        function getNormPt(e) {
+          const r = drawCanvas.getBoundingClientRect();
+          return {
+            x: Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)),
+            y: Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))
+          };
+        }
+
+        drawCanvas.onpointerdown = (e) => {
+          drawCanvas.setPointerCapture(e.pointerId);
+          state.activeStroke = { color: state.color, width: state.width, points: [getNormPt(e)] };
+        };
+        drawCanvas.onpointermove = (e) => {
+          if (!state.activeStroke) return;
+          state.activeStroke.points.push(getNormPt(e));
+          drawStrokesOnCanvas(drawCanvas, [...state.strokes, state.activeStroke], 0);
+        };
+        const finishStroke = () => {
+          if (!state.activeStroke) return;
+          if (state.activeStroke.points.length > 1) {
+            state.activeStroke.points = smoothPoints(state.activeStroke.points);
+            state.strokes.push(state.activeStroke);
+          }
+          state.activeStroke = null;
+          drawStrokesOnCanvas(drawCanvas, state.strokes, 0);
+        };
+        drawCanvas.onpointerup = finishStroke;
+        drawCanvas.onpointercancel = finishStroke;
+      }
+
+      if (room.phase === "vote") {
+        document.querySelectorAll("canvas[data-sub]").forEach(c => {
+          const sub = room.submissions?.[c.dataset.sub];
+          drawStrokesOnCanvas(c, sub?.strokes || [], 0);
+        });
+        document.querySelectorAll("[data-vote]").forEach(btn => {
+          btn.onclick = () => castVote(btn.dataset.vote);
+        });
+      }
+
+      if (room.phase === "reveal") {
+        document.querySelectorAll("canvas[data-reveal]").forEach(c => {
+          const sub = room.submissions?.[c.dataset.reveal];
+          const isWinner = c.dataset.winner === "1";
+          drawStrokesOnCanvas(c, sub?.strokes || [], isWinner ? 2 : 0);
+        });
+      }
+    }
+
+    function escapeHtml(s) {
+      return String(s || "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+    }
+
+    const menuBtn = document.getElementById("menuBtn");
+    const menuPopover = document.getElementById("menuPopover");
+    const exitModal = document.getElementById("exitModal");
+
+    menuBtn.onclick = () => {
+      const open = menuPopover.classList.toggle("open");
+      menuBtn.setAttribute("aria-expanded", String(open));
+    };
+    document.getElementById("copyRoomBtn").onclick = async () => {
+      menuPopover.classList.remove("open");
+      if (!state.roomCode) return;
+      await navigator.clipboard?.writeText(state.roomCode).catch(() => {});
+      toast(`Code ${state.roomCode} copied`);
+    };
+    document.getElementById("exitRoomBtn").onclick = () => {
+      menuPopover.classList.remove("open");
+      if (!state.room) { toast("Not in a room"); return; }
+      exitModal.classList.add("open");
+    };
+    document.getElementById("cancelExitBtn").onclick = () => exitModal.classList.remove("open");
+    document.getElementById("confirmExitBtn").onclick = async () => {
+      exitModal.classList.remove("open");
+      if (state.mode !== "solo" && state.roomCode) {
+        await fb.remove(fb.ref(fb.db, `${DB_ROOT}/${state.roomCode}/players/${playerId}`)).catch(() => {});
+      }
+      resetToHome();
+    };
+
+    render();
+  </script>
+</body>
+</html>
